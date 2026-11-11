@@ -1,0 +1,84 @@
+name: Build and verify
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      MSVC152_ARCHIVE_URL:
+        required: true
+      ORIGINAL_EXE_URL:
+        required: true
+      SPANISH_ORIGINAL_EXE_URL:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: en
+            original_secret: ORIGINAL_EXE_URL
+          - version: es
+            original_secret: SPANISH_ORIGINAL_EXE_URL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Run regression tests
+        run: python -B -m unittest discover -s scripts
+
+      - name: Install DOSBox
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y dosbox xvfb xauth
+
+      - name: Download Visual C++ 1.52 toolchain
+        env:
+          MSVC152_ARCHIVE_URL: ${{ secrets.MSVC152_ARCHIVE_URL }}
+        run: |
+          if [[ -z "$MSVC152_ARCHIVE_URL" ]]; then
+            echo "::error::Set MSVC152_ARCHIVE_URL to an HTTPS tar.gz URL for Visual C++ 1.52 with MFC 2.52."
+            exit 1
+          fi
+          curl --fail --silent --show-error --location --retry 3 \
+            --connect-timeout 30 --max-time 300 \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/msvc152.tar.gz" "$MSVC152_ARCHIVE_URL"
+          mkdir "$RUNNER_TEMP/msvc152"
+          tar --extract --gzip --no-same-owner \
+            --file "$RUNNER_TEMP/msvc152.tar.gz" --directory "$RUNNER_TEMP/msvc152"
+
+      - name: Build and verify executable SHA-256
+        env:
+          ORIGINAL_EXE_URL: ${{ secrets[matrix.original_secret] }}
+          ORIGINAL_SECRET: ${{ matrix.original_secret }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          if [[ -z "$ORIGINAL_EXE_URL" ]]; then
+            echo "::error::Set $ORIGINAL_SECRET to a private HTTPS URL for the $VERSION original DESKADV.EXE."
+            exit 1
+          fi
+          curl --fail --silent --show-error --location --retry 3 \
+            --connect-timeout 30 --max-time 300 \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/DESKADV.EXE" "$ORIGINAL_EXE_URL"
+          xvfb-run --auto-servernum python scripts/build.py \
+            --toolchain "$RUNNER_TEMP/msvc152" --dosbox /usr/bin/dosbox \
+            --original "$RUNNER_TEMP/DESKADV.EXE" --version "$VERSION"

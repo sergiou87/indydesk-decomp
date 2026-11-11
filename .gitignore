@@ -1,0 +1,8 @@
+/build/
+/original-game/
+/original-game-spa/
+/tmp/
+*.RES
+__pycache__/
+*.pyc
+.DS_Store

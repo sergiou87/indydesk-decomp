@@ -1,0 +1,13 @@
+LIBRARY WAVEMIX
+; Win16 WaveMix exports in ordinal order. Ordinal 8 is unused by the game.
+EXPORTS
+    WAVEMIXINIT                 @3
+    WAVEMIXACTIVATE             @4
+    WAVEMIXOPENWAVE             @5
+    WAVEMIXOPENCHANNEL          @6
+    WAVEMIXPLAY                 @7
+    WAVEMIXFLUSHCHANNEL         @8
+    WAVEMIXCLOSECHANNEL         @9
+    WAVEMIXFREEWAVE             @10
+    WAVEMIXCLOSESESSION         @11
+    WAVEMIXPUMP                 @12
